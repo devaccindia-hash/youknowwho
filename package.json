@@ -1,0 +1,22 @@
+{
+  "name": "youknowwho",
+  "productName": "YouKnowWho",
+  "version": "1.0.0",
+  "description": "YouKnowWho — a local, encrypted AI-era password manager",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron ."
+  },
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "zxcvbn": "^4.4.2"
+  },
+  "devDependencies": {
+    "electron": "^43.3.0"
+  },
+  "allowScripts": {
+    "electron@43.3.0": true
+  }
+}

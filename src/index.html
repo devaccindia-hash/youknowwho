@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta
+  http-equiv="Content-Security-Policy"
+  content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://api.pwnedpasswords.com https://api.elevenlabs.io; media-src 'self' blob:; img-src 'self' data:; font-src 'self';"
+/>
+<title>YouKnowWho</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<div class="bg-fx" aria-hidden="true">
+  <canvas id="matrixRain" class="matrix-rain"></canvas>
+  <div class="orb orb-a"></div>
+  <div class="orb orb-b"></div>
+  <div class="grid-overlay"></div>
+</div>
+
+<!-- ===== AUTH SCREEN (create vault / unlock) ===== -->
+<section id="authScreen" class="screen auth-screen">
+  <div class="auth-card glass">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 48 48" width="34" height="34" fill="none">
+          <path d="M24 4 6 12v10c0 11 7.6 19.6 18 22 10.4-2.4 18-11 18-22V12L24 4Z" fill="url(#g1)"/>
+          <path d="M17 24.5 22 29.5 32 18.5" stroke="#0b0d17" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <defs>
+            <linearGradient id="g1" x1="6" y1="4" x2="42" y2="44" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#0f7a44"/>
+              <stop offset="1" stop-color="#22ff8c"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <div>
+        <h1>YouKnowWho</h1>
+        <p class="tagline">Your local, encrypted vault</p>
+      </div>
+    </div>
+
+    <!-- Unlock existing vault -->
+    <form id="unlockForm" class="auth-form hidden">
+      <label class="field">
+        <span>Master password</span>
+        <input type="password" id="unlockPassword" autocomplete="current-password" required />
+      </label>
+      <p class="error" id="unlockError"></p>
+      <button type="submit" class="btn primary full">Unlock Vault</button>
+      <button type="button" class="btn ghost full" id="showRecoveryBtn">Forgot master password? Use recovery key</button>
+    </form>
+
+    <!-- Unlock via recovery key -->
+    <form id="recoveryForm" class="auth-form hidden">
+      <p class="hint">Enter the recovery key that was shown when you created (or last unlocked) this vault.</p>
+      <label class="field">
+        <span>Recovery key</span>
+        <input type="text" id="recoveryCodeInput" class="mono" autocomplete="off" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" required />
+      </label>
+      <p class="error" id="recoveryError"></p>
+      <button type="submit" class="btn primary full">Unlock with Recovery Key</button>
+      <button type="button" class="btn ghost full" id="backToPasswordBtn">Back to password</button>
+    </form>
+
+    <!-- Create new vault -->
+    <form id="createForm" class="auth-form hidden">
+      <p class="hint">No vault found on this device yet. Create a master password to encrypt your new vault. You'll get a one-time recovery key right after — save that, and you can always get back in even if you forget this password.</p>
+      <label class="field">
+        <span>New master password</span>
+        <input type="password" id="createPassword" autocomplete="new-password" required minlength="8" />
+      </label>
+      <div class="strength-meter" id="createStrengthWrap">
+        <div class="strength-bar"><i id="createStrengthFill"></i></div>
+        <span id="createStrengthLabel" class="strength-label"></span>
+      </div>
+      <label class="field">
+        <span>Confirm password</span>
+        <input type="password" id="createPasswordConfirm" autocomplete="new-password" required minlength="8" />
+      </label>
+      <p class="error" id="createError"></p>
+      <button type="submit" class="btn primary full">Create Vault</button>
+    </form>
+  </div>
+</section>
+
+<!-- ===== RECOVERY KEY DISPLAY (shown once: on create, on legacy vault upgrade, on regenerate) ===== -->
+<div id="recoveryKeyModal" class="modal-overlay hidden no-backdrop-close">
+  <div class="modal glass">
+    <h2>🔑 Save Your Recovery Key</h2>
+    <p class="hint">This is the <b>only</b> way back into your vault if you ever forget your master password. It is not stored anywhere — write it down, print it, or save it somewhere safe outside this device. It will not be shown again.</p>
+    <div class="gen-output">
+      <code id="recoveryKeyDisplay" class="mono"></code>
+      <button type="button" class="icon-btn" id="copyRecoveryKeyBtn" title="Copy">📋</button>
+    </div>
+    <label class="checkbox">
+      <input type="checkbox" id="recoveryKeyConfirmCheck" /> I've saved this recovery key somewhere safe
+    </label>
+    <div class="modal-actions">
+      <button type="button" class="btn primary full" id="recoveryKeyContinueBtn" disabled>Continue</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== FORCED PASSWORD RESET (after recovery-key unlock) ===== -->
+<div id="resetPasswordModal" class="modal-overlay hidden no-backdrop-close">
+  <div class="modal glass">
+    <h2>Set a New Master Password</h2>
+    <p class="hint">You unlocked using your recovery key. Choose a new master password to continue — your old one no longer works.</p>
+    <label class="field">
+      <span>New master password</span>
+      <input type="password" id="resetNewPw" autocomplete="new-password" minlength="8" />
+    </label>
+    <div class="strength-meter" id="resetStrengthWrap">
+      <div class="strength-bar"><i id="resetStrengthFill"></i></div>
+      <span id="resetStrengthLabel" class="strength-label"></span>
+    </div>
+    <label class="field">
+      <span>Confirm new password</span>
+      <input type="password" id="resetConfirmPw" autocomplete="new-password" minlength="8" />
+    </label>
+    <p class="error" id="resetPwError"></p>
+    <div class="modal-actions">
+      <button type="button" class="btn primary full" id="resetPwSubmitBtn">Set New Password &amp; Continue</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MAIN APP ===== -->
+<section id="appScreen" class="screen app-screen hidden">
+  <div id="greetingBar" class="greeting-bar hidden">
+    <span id="greetingIcon" class="greeting-icon"></span>
+    <span id="greetingText" class="greeting-text"></span>
+  </div>
+  <header class="topbar">
+    <div class="search-wrap">
+      <div class="search-input-wrap">
+        <span class="search-icon">🔍</span>
+        <input type="search" id="searchInput" placeholder="Search vault…" />
+      </div>
+      <select id="typeFilterSelect" title="Filter by type">
+        <option value="all">All types</option>
+        <option value="login">🔑 Login</option>
+        <option value="website">🌐 Website</option>
+        <option value="wifi">📶 WiFi</option>
+        <option value="api">🔌 API Key</option>
+        <option value="license">🎫 License / Activation Key</option>
+        <option value="note">📝 Secure Note</option>
+      </select>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn ghost" id="generatorBtn" title="Password generator">🎲 <span class="btn-label">Generator</span></button>
+      <button class="btn ghost" id="settingsBtn" title="Settings">⚙ <span class="btn-label">Settings</span></button>
+      <button class="btn ghost" id="lockBtn" title="Lock vault">🔒 <span class="btn-label">Lock</span></button>
+    </div>
+  </header>
+
+  <div id="statsBar" class="stats-bar"></div>
+
+  <div class="app-body">
+    <aside class="sidebar">
+      <button class="btn primary full" id="addEntryBtn">+ Add Entry</button>
+      <ul id="entryList" class="entry-list"></ul>
+      <p id="emptyState" class="empty-state hidden">No entries yet. Add a login, API key, or license key.</p>
+      <p id="noMatchesState" class="empty-state hidden">No entries match your search/filter.</p>
+    </aside>
+
+    <main class="detail-pane" id="detailPane">
+      <div class="placeholder" id="detailPlaceholder">
+        <p>Select an entry to view details, or add a new one.</p>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- ===== ADD/EDIT ENTRY MODAL ===== -->
+<div id="entryModal" class="modal-overlay hidden">
+  <div class="modal glass">
+    <h2 id="entryModalTitle">Add Entry</h2>
+    <form id="entryForm">
+      <input type="hidden" id="entryId" />
+      <label class="field">
+        <span>Type</span>
+        <select id="entryType">
+          <option value="login">🔑 Login</option>
+          <option value="website">🌐 Website</option>
+          <option value="wifi">📶 WiFi</option>
+          <option value="api">🔌 API Key</option>
+          <option value="license">🎫 License / Activation Key</option>
+          <option value="note">📝 Secure Note</option>
+        </select>
+      </label>
+      <label class="field">
+        <span id="entryTitleLabel">Title</span>
+        <input type="text" id="entryTitle" required maxlength="200" placeholder="e.g. GitHub" />
+      </label>
+      <div id="entryUsernameGroup">
+        <label class="field">
+          <span id="entryUsernameLabel">Username / Email</span>
+          <input type="text" id="entryUsername" maxlength="200" />
+        </label>
+      </div>
+      <div id="entryPasswordGroup">
+        <label class="field">
+          <span id="entryPasswordLabel">Password</span>
+          <div class="password-row">
+            <input type="password" id="entryPassword" maxlength="500" />
+            <button type="button" class="icon-btn" id="entryTogglePw" title="Show/hide">👁</button>
+            <button type="button" class="icon-btn" id="entryGenPw" title="Generate">🎲</button>
+          </div>
+        </label>
+        <div class="strength-meter" id="entryStrengthWrap">
+          <div class="strength-bar"><i id="entryStrengthFill"></i></div>
+          <span id="entryStrengthLabel" class="strength-label"></span>
+        </div>
+        <button type="button" class="btn ghost small" id="entryBreachBtn">🛡 Check for known breaches</button>
+        <p class="hint" id="entryBreachResult"></p>
+      </div>
+      <div id="entryUrlGroup">
+        <label class="field">
+          <span id="entryUrlLabel">Website URL</span>
+          <input type="text" id="entryUrl" maxlength="500" placeholder="https://…" />
+        </label>
+      </div>
+      <label class="field">
+        <span id="entryNotesLabel">Notes</span>
+        <textarea id="entryNotes" maxlength="5000" rows="3"></textarea>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn ghost" id="entryCancelBtn">Cancel</button>
+        <button type="submit" class="btn primary">Save Entry</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===== GENERATOR MODAL ===== -->
+<div id="generatorModal" class="modal-overlay hidden">
+  <div class="modal glass">
+    <h2>Password Generator</h2>
+    <div class="gen-output">
+      <code id="genOutput">••••••••••••••••</code>
+      <button type="button" class="icon-btn" id="genRefreshBtn" title="Regenerate">↻</button>
+      <button type="button" class="icon-btn" id="genCopyBtn" title="Copy">📋</button>
+    </div>
+    <div class="strength-meter" id="genStrengthWrap">
+      <div class="strength-bar"><i id="genStrengthFill"></i></div>
+      <span id="genStrengthLabel" class="strength-label"></span>
+    </div>
+    <label class="field row">
+      <span>Length: <b id="genLengthVal">20</b></span>
+      <input type="range" id="genLength" min="8" max="64" value="20" />
+    </label>
+    <div class="checkbox-grid">
+      <label class="checkbox"><input type="checkbox" id="genUpper" checked /> Uppercase (A-Z)</label>
+      <label class="checkbox"><input type="checkbox" id="genLower" checked /> Lowercase (a-z)</label>
+      <label class="checkbox"><input type="checkbox" id="genDigits" checked /> Digits (0-9)</label>
+      <label class="checkbox"><input type="checkbox" id="genSymbols" checked /> Symbols (!@#…)</label>
+      <label class="checkbox"><input type="checkbox" id="genExcludeAmbiguous" checked /> Exclude ambiguous (Il1O0)</label>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" id="genCloseBtn">Close</button>
+      <button type="button" class="btn primary hidden" id="genUseBtn">Use this password</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SETTINGS MODAL ===== -->
+<div id="settingsModal" class="modal-overlay hidden">
+  <div class="modal glass">
+    <h2>Settings</h2>
+    <label class="field">
+      <span>Auto-lock after inactivity (minutes, 0 = never)</span>
+      <input type="number" id="settingAutoLock" min="0" max="120" />
+    </label>
+    <label class="field">
+      <span>Clear clipboard after copy (seconds, 0 = never)</span>
+      <input type="number" id="settingClipboard" min="0" max="300" />
+    </label>
+    <label class="checkbox">
+      <input type="checkbox" id="settingVoiceGreeting" /> Speak a greeting when the vault unlocks
+    </label>
+    <label class="field">
+      <span>Voice source</span>
+      <select id="settingVoiceProvider">
+        <option value="local">Local (Windows voice, offline)</option>
+        <option value="elevenlabs">Cloud AI (ElevenLabs, natural voice)</option>
+      </select>
+    </label>
+
+    <div id="localVoiceFields">
+      <label class="field">
+        <span>Voice</span>
+        <div class="password-row">
+          <select id="settingVoiceName"></select>
+          <button type="button" class="icon-btn" id="testVoiceBtn" title="Preview voice">🔊</button>
+        </div>
+      </label>
+    </div>
+
+    <div id="cloudVoiceFields" class="hidden">
+      <p class="hint">Get a free API key at <b>elevenlabs.io</b> → Profile → API Keys. Usage is billed by ElevenLabs directly (a free tier is included), and this app only sends your greeting text to them, never your vault data.</p>
+      <label class="field">
+        <span>ElevenLabs API key</span>
+        <div class="password-row">
+          <input type="password" id="settingElevenLabsKey" autocomplete="off" />
+          <button type="button" class="icon-btn" id="toggleElevenLabsKey" title="Show/hide">👁</button>
+        </div>
+      </label>
+      <label class="field">
+        <span>Voice ID</span>
+        <input type="text" id="settingElevenLabsVoiceId" placeholder="21m00Tcm4TlvDq8ikWAM" />
+      </label>
+      <button type="button" class="btn ghost small" id="testCloudVoiceBtn">🔊 Preview cloud voice</button>
+      <p class="hint" id="cloudVoiceStatus"></p>
+    </div>
+    <hr class="divider" />
+    <h3>Change master password</h3>
+    <label class="field">
+      <span>Current master password</span>
+      <input type="password" id="changeCurrentPw" autocomplete="current-password" />
+    </label>
+    <label class="field">
+      <span>New master password</span>
+      <input type="password" id="changeNewPw" autocomplete="new-password" minlength="8" />
+    </label>
+    <p class="error" id="changePwError"></p>
+    <p class="hint success hidden" id="changePwSuccess">Master password updated.</p>
+    <hr class="divider" />
+    <h3>Recovery key</h3>
+    <p class="hint">Lost your saved recovery key, or think someone else may have seen it? Generate a new one — the old one stops working immediately.</p>
+    <button type="button" class="btn ghost small" id="regenerateRecoveryBtn">🔄 Regenerate recovery key</button>
+    <div class="modal-actions">
+      <button type="button" class="btn ghost" id="settingsCloseBtn">Close</button>
+      <button type="button" class="btn primary" id="changePwBtn">Update Password</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== TOAST ===== -->
+<div id="toast" class="toast hidden"></div>
+
+<script src="renderer.js"></script>
+</body>
+</html>
