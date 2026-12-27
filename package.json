@@ -9,7 +9,7 @@
     "start": "electron ."
   },
   "author": "",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "dependencies": {
     "zxcvbn": "^4.4.2"
   },
